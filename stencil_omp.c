@@ -25,6 +25,7 @@ static stencil_t *restrict prev_values = NULL;
 static int size_x = STENCIL_SIZE;
 static int size_y = STENCIL_SIZE;
 
+
 /** init stencil values to 0, borders to non-zero */
 static void stencil_init(void)
 {
@@ -94,16 +95,38 @@ static void stencil_save(void)
   fclose(fp);
 }
 
-/** compute the next stencil step, return 1 if computation has converged */
-static int stencil_step(void)
+/** compute the next stencil step; if check==0 the convergence test is skipped (returns 0) */
+static int stencil_step(int check)
 {
   int convergence = 1;
   /* switch buffers */
   stencil_t *tmp = prev_values;
   prev_values = values;
   values = tmp;
-#pragma omp parallel for reduction(& : convergence)
 
+  if (check)
+  {
+    /* version avec test de convergence */
+#pragma omp parallel for reduction(& : convergence)
+    for (int y = 1; y < size_y - 1; y++)
+    {
+      for (int x = 1; x < size_x - 1; x++)
+      {
+        values[x + size_x * y] =
+            alpha * (prev_values[x - 1 + size_x * y] +
+                     prev_values[x + 1 + size_x * y] +
+                     prev_values[x + size_x * (y - 1)] +
+                     prev_values[x + size_x * (y + 1)]) +
+            (1.0 - 4.0 * alpha) * prev_values[x + size_x * y];
+        const int c = (fabs(prev_values[x + size_x * y] - values[x + size_x * y]) <= epsilon);
+        convergence &= c;
+      }
+    }
+    return convergence;
+  }
+
+  /* version sans test : juste le calcul, pas de reduction */
+#pragma omp parallel for
   for (int y = 1; y < size_y - 1; y++)
   {
     for (int x = 1; x < size_x - 1; x++)
@@ -114,11 +137,9 @@ static int stencil_step(void)
                    prev_values[x + size_x * (y - 1)] +
                    prev_values[x + size_x * (y + 1)]) +
           (1.0 - 4.0 * alpha) * prev_values[x + size_x * y];
-      const int c = (fabs(prev_values[x + size_x * y] - values[x + size_x * y]) <= epsilon);
-      convergence &= c;
     }
   }
-  return convergence;
+  return 0;
 }
 
 int main(int argc, char **argv)
@@ -136,6 +157,11 @@ int main(int argc, char **argv)
   {
     stencil_max_steps = atoi(argv[2]);
   }
+  int check_every = 1; /* K : on teste la convergence tous les K pas */
+  if (argc > 3)
+  {
+    check_every = atoi(argv[3]);
+  }
   stencil_init();
   printf("# init:\n");
   if (size_x <= STENCIL_SIZE)
@@ -146,7 +172,7 @@ int main(int argc, char **argv)
   int s;
   for (s = 0; s < stencil_max_steps; s++)
   {
-    int convergence = stencil_step();
+    int convergence = stencil_step((s + 1) % check_every == 0);
     if (convergence)
     {
       break;
