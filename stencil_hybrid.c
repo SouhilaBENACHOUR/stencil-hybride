@@ -65,6 +65,12 @@ static void stencil_mpi_setup(void)
 {
   int periods[2] = {0, 0};
   MPI_Dims_create(nprocs, 2, dims);
+  if (dims[0] > dims[1])
+  {
+    int tmp = dims[0];
+    dims[0] = dims[1];
+    dims[1] = tmp;
+  }
   MPI_Cart_create(MPI_COMM_WORLD, 2, dims, periods, 0, &cart_comm);
   MPI_Comm_rank(cart_comm, &rank);
   MPI_Cart_coords(cart_comm, rank, 2, coords);
