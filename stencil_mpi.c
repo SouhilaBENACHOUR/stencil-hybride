@@ -45,6 +45,8 @@ static int off_x, off_y;
 static int w;
 /** datatypes for one halo row and one halo column */
 static MPI_Datatype row_type, col_type;
+/** time spent in halo exchange and in the convergence reduction */
+static double t_halo = 0.0, t_reduce = 0.0;
 
 /** index of local cell (i, j); halo cells are i = 0, i = lx + 1, j = 0, j = ly + 1 */
 #define LOC(i, j) ((i) + w * (j))
@@ -220,7 +222,9 @@ static int stencil_step(void)
   prev_values = values;
   values = tmp;
   /* get the neighbors' borders into our halo before computing */
+  double t0 = MPI_Wtime();
   stencil_halo_exchange(prev_values);
+  t_halo += MPI_Wtime() - t0;
   int i, j;
   for(j = 1; j <= ly; j++)
     {
@@ -238,7 +242,9 @@ static int stencil_step(void)
     }
   /* converged only if every rank has converged */
   int global_convergence;
+  const double tr = MPI_Wtime();
   MPI_Allreduce(&convergence, &global_convergence, 1, MPI_INT, MPI_LAND, cart_comm);
+  t_reduce += MPI_Wtime() - tr;
   return global_convergence;
 }
 
@@ -282,6 +288,14 @@ int main(int argc, char**argv)
       printf("# steps = %d\n", s);
       printf("# time = %g usecs.\n", t_usec);
       printf("# gflops = %g\n", (6.0 * size_x * size_y * s) / (t_usec * 1000));
+    }
+  /* time spent in communications by the slowest rank */
+  double t_comm[2] = { t_halo, t_reduce }, t_comm_max[2];
+  MPI_Reduce(t_comm, t_comm_max, 2, MPI_DOUBLE, MPI_MAX, 0, cart_comm);
+  if(rank == 0)
+    {
+      printf("# t_halo = %g usecs.\n", t_comm_max[0] * 1000000.0);
+      printf("# t_reduce = %g usecs.\n", t_comm_max[1] * 1000000.0);
     }
   /* gathering the whole grid is only for checking: skip it for large grids */
   if(size_x <= 1000)
