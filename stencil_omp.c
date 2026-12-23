@@ -25,20 +25,23 @@ static stencil_t *restrict prev_values = NULL;
 static int size_x = STENCIL_SIZE;
 static int size_y = STENCIL_SIZE;
 
-
 /** init stencil values to 0, borders to non-zero */
 static void stencil_init(void)
 {
   values = malloc(size_x * size_y * sizeof(stencil_t));
   prev_values = malloc(size_x * size_y * sizeof(stencil_t));
   int x, y;
-  for (x = 0; x < size_x; x++)
+  /* first-touch : chaque thread initialise ses propres lignes (même répartition que stencil_step) */
+#pragma omp parallel for schedule(static)
+  for (int j = 0; j < size_y; j++)
   {
-    for (y = 0; y < size_y; y++)
+    for (int i = 0; i < size_x; i++)
     {
-      values[x + size_x * y] = 0.0;
+      values[i + size_x * j] = 0.0;
+      prev_values[i + size_x * j] = 0.0;
     }
   }
+
   for (x = 0; x < size_x; x++)
   {
     values[x + size_x * 0] = x;
@@ -107,7 +110,7 @@ static int stencil_step(int check)
   if (check)
   {
     /* version avec test de convergence */
-#pragma omp parallel for reduction(& : convergence)
+#pragma omp parallel for schedule(static) reduction(& : convergence)
     for (int y = 1; y < size_y - 1; y++)
     {
       for (int x = 1; x < size_x - 1; x++)
@@ -126,7 +129,7 @@ static int stencil_step(int check)
   }
 
   /* version sans test : juste le calcul, pas de reduction */
-#pragma omp parallel for
+#pragma omp parallel for schedule(static)
   for (int y = 1; y < size_y - 1; y++)
   {
     for (int x = 1; x < size_x - 1; x++)
