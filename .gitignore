@@ -1,0 +1,4 @@
+stencil
+stencil_mpi
+stencil_omp
+*.pgm
