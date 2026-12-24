@@ -1,0 +1,7 @@
+# likwid-bench 5.4.1, noeud miriel (Xeon E5-2680 v3), MByte/s
+copy  N:4GB:24   77207.78
+copy  S0:4GB:12  38715.59
+copy  S0:1GB:1   13031.15
+triad N:4GB:24   93494.39
+triad S0:4GB:12  47071.21
+triad S0:1GB:1   15337.55
